@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Osciloscopio PRO - Simulador EDO</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0b0f19; --panel: #151b2b; --text: #e2e8f0;
+            --accent: #38bdf8; --volt: #10b981; --curr: #f43f5e;
+            --border: #1e293b; --blueprint: #0f172a;
+        }
+
+        body { 
+            font-family: 'Segoe UI', system-ui, sans-serif; 
+            background: var(--bg); color: var(--text); 
+            margin: 0; padding: 20px; 
+        }
+        
+        .grid-layout { 
+            display: grid; grid-template-columns: 400px 1fr; gap: 20px; 
+            max-width: 1600px; margin: auto; 
+        }
+        
+        .panel { 
+            background: var(--panel); padding: 20px; 
+            border-radius: 12px; border: 1px solid var(--border); 
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+        }
+        
+        h2 { 
+            color: var(--accent); font-size: 1.1em; text-transform: uppercase; 
+            letter-spacing: 1px; margin-top: 0; padding-bottom: 10px; 
+            border-bottom: 1px solid var(--border); margin-bottom: 20px;
+        }
+        
+        .row { display: flex; gap: 12px; margin-bottom: 15px; align-items: flex-end;}
+        .col { display: flex; flex-direction: column; flex: 1; }
+        
+        label { 
+            font-size: 0.75em; color: #94a3b8; margin-bottom: 6px; 
+            text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;
+        }
+        
+        select, input { 
+            background: #0b0f19; color: #f8fafc; border: 1px solid var(--border); 
+            padding: 10px; border-radius: 6px; font-size: 0.95em; 
+            width: 100%; box-sizing: border-box; outline: none; transition: border 0.3s;
+        }
+        select:focus, input:focus { border-color: var(--accent); }
+
+        /* ESTILO PLANO TÉCNICO (BLUEPRINT) */
+        .diagram-container { 
+            background: var(--blueprint);
+            background-image: 
+                linear-gradient(rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+            padding: 15px; border-radius: 8px; 
+            display: flex; justify-content: center; align-items: center; 
+            margin-bottom: 20px; border: 1px solid #1e293b;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        button { 
+            background: var(--accent); color: #0f172a; border: none; 
+            padding: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;
+            width: 100%; border-radius: 6px; cursor: pointer; margin-top: 15px; 
+            transition: all 0.2s; box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+        }
+        button:hover { background: #7dd3fc; transform: translateY(-1px); box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);}
+
+        canvas { border-radius: 8px; }
+        #grafica { height: 600px !important; }
+        
+        .unit-config { 
+            background: rgba(30, 41, 59, 0.5); padding: 15px; 
+            border-radius: 8px; border: 1px solid var(--border); margin-top: 10px;
+        }
+        .section-box {
+            background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="grid-layout">
+        <div class="panel">
+            <h2>Configuración del Circuito</h2>
+            
+            <div class="diagram-container">
+                <canvas id="esquema-canvas" width="300" height="150"></canvas>
+            </div>
+
+            <div class="section-box">
+                <div class="row" style="margin-bottom: 0;">
+                    <div class="col">
+                        <label>Componentes</label>
+                        <select id="sel-tipo" onchange="actualizarUI()">
+                            <option value="RC">Filtro RC</option>
+                            <option value="RL">Filtro RL</option>
+                            <option value="RLC" selected>Tanque RLC</option>
+                        </select>
+                    </div>
+                    <div class="col">
+                        <label>Topología</label>
+                        <select id="sel-topo" onchange="actualizarUI()">
+                            <option value="SERIE">En Serie</option>
+                            <option value="PARALELO">En Paralelo</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-box">
+                <div class="row" style="margin-bottom: 0;">
+                    <div class="col">
+                        <label id="label-fuente">Fuente</label>
+                        <select id="sel-onda"><option value="DC">Continua</option><option value="AC" selected>Alterna</option></select>
+                    </div>
+                    <div class="col"><label>Amp</label><input type="number" id="in-amp" value="12"></div>
+                    <div class="col"><label>Freq (Hz)</label><input type="number" id="in-hz" value="50"></div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col"><label>R</label><input type="number" id="in-r" value="100"></div>
+                <div class="col"><label>Unidad</label><select id="u-r"><option value="1">Ω</option><option value="1000">kΩ</option></select></div>
+            </div>
+            <div class="row" id="row-l">
+                <div class="col"><label>L</label><input type="number" id="in-l" value="50"></div>
+                <div class="col"><label>Unidad</label><select id="u-l"><option value="1">H</option><option value="0.001" selected>mH</option></select></div>
+            </div>
+            <div class="row" id="row-c">
+                <div class="col"><label>C</label><input type="number" id="in-c" value="10"></div>
+                <div class="col"><label>Unidad</label><select id="u-c"><option value="0.001">mF</option><option value="0.000001" selected>µF</option></select></div>
+            </div>
+
+            <div class="unit-config">
+                <label style="color:var(--accent);">AJUSTE DE OSCILOSCOPIO</label>
+                <div class="row" style="margin-top: 10px; margin-bottom: 0;">
+                    <div class="col">
+                        <label>Eje X</label>
+                        <select id="out-t"><option value="1">s</option><option value="1000" selected>ms</option></select>
+                    </div>
+                    <div class="col">
+                        <label>Eje Y (V)</label>
+                        <select id="out-v"><option value="1" selected>V</option><option value="1000">mV</option></select>
+                    </div>
+                    <div class="col">
+                        <label>Eje Y2 (I)</label>
+                        <select id="out-i"><option value="1">A</option><option value="1000" selected>mA</option></select>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="simular()">Simular Circuito</button>
+        </div>
+
+        <div class="panel">
+            <canvas id="grafica"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let chartInstance;
+
+        // DIBUJO ESTÉTICO "BLUEPRINT"
+        function dibujarEsquema() {
+            const ctx = document.getElementById('esquema-canvas').getContext('2d');
+            const tipo = document.getElementById('sel-tipo').value;
+            const topo = document.getElementById('sel-topo').value;
+            
+            ctx.clearRect(0, 0, 300, 150);
+            ctx.strokeStyle = '#38bdf8'; // Cyan neón
+            ctx.lineWidth = 2.5;
+            ctx.font = 'bold 14px Segoe UI';
+            ctx.fillStyle = '#e2e8f0'; // Texto blanco
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+
+            ctx.moveTo(50, 110); ctx.lineTo(50, 80);
+            ctx.moveTo(35, 80); ctx.lineTo(65, 80);
+            ctx.moveTo(42, 75); ctx.lineTo(58, 75);
+            ctx.moveTo(50, 75); ctx.lineTo(50, 40);
+            ctx.fillText(topo === 'SERIE' ? 'V' : 'I', 20, 80);
+
+            if (topo === 'SERIE') {
+                ctx.moveTo(50, 40); ctx.lineTo(100, 40);
+                ctx.rect(100, 30, 40, 20); 
+                ctx.fillText('R', 115, 25);
+                let currentX = 140;
+
+                if (tipo.includes('L')) {
+                    ctx.moveTo(currentX, 40); ctx.lineTo(currentX + 30, 40);
+                    currentX += 30;
+                    for(let i=0; i<3; i++) { ctx.arc(currentX + 10, 40, 10, Math.PI, 0); currentX += 20; }
+                    ctx.fillText('L', currentX - 35, 25);
+                }
+                if (tipo.includes('C')) {
+                    ctx.moveTo(currentX, 40); ctx.lineTo(currentX + 30, 40);
+                    currentX += 30;
+                    ctx.moveTo(currentX, 40); ctx.lineTo(currentX, 80);
+                    ctx.moveTo(currentX - 15, 80); ctx.lineTo(currentX + 15, 80); 
+                    ctx.moveTo(currentX - 15, 88); ctx.lineTo(currentX + 15, 88); 
+                    ctx.fillText('C', currentX + 20, 93);
+                    ctx.moveTo(currentX, 88); ctx.lineTo(currentX, 110);
+                } else {
+                    ctx.moveTo(currentX, 40); ctx.lineTo(currentX + 30, 40);
+                    currentX += 30; ctx.moveTo(currentX, 40); ctx.lineTo(currentX, 110);
+                }
+                ctx.moveTo(currentX, 110); ctx.lineTo(50, 110);
+            } else {
+                ctx.moveTo(50, 40); ctx.lineTo(250, 40);
+                ctx.moveTo(50, 110); ctx.lineTo(250, 110);
+
+                ctx.moveTo(120, 40); ctx.lineTo(120, 55);
+                ctx.rect(110, 55, 20, 30); 
+                ctx.moveTo(120, 85); ctx.lineTo(120, 110);
+                ctx.fillText('R', 135, 75);
+
+                if(tipo.includes('L')) {
+                    ctx.moveTo(180, 40); ctx.lineTo(180, 55);
+                    for(let i=0; i<3; i++) { ctx.arc(180, 60 + i*10, 5, -Math.PI/2, Math.PI/2); }
+                    ctx.moveTo(180, 85); ctx.lineTo(180, 110);
+                    ctx.fillText('L', 195, 75);
+                }
+                if(tipo.includes('C')) {
+                    let posX = tipo === 'RC' ? 180 : 240;
+                    ctx.moveTo(posX, 40); ctx.lineTo(posX, 70);
+                    ctx.moveTo(posX - 12, 70); ctx.lineTo(posX + 12, 70); 
+                    ctx.moveTo(posX - 12, 78); ctx.lineTo(posX + 12, 78); 
+                    ctx.moveTo(posX, 78); ctx.lineTo(posX, 110);
+                    ctx.fillText('C', posX + 18, 78);
+                }
+            }
+            ctx.stroke();
+        }
+
+        function actualizarUI() {
+            const tipo = document.getElementById('sel-tipo').value;
+            const topo = document.getElementById('sel-topo').value;
+            document.getElementById('row-l').style.display = (tipo.includes('L')) ? 'flex' : 'none';
+            document.getElementById('row-c').style.display = (tipo.includes('C')) ? 'flex' : 'none';
+            document.getElementById('label-fuente').innerText = topo === 'SERIE' ? 'Fuente (V)' : 'Fuente (A)';
+            dibujarEsquema();
+        }
+
+        // MOTOR MATEMÁTICO BLINDADO (Micro-pasos adaptativos)
+        function simular() {
+            const tipo = document.getElementById('sel-tipo').value;
+            const topo = document.getElementById('sel-topo').value;
+            const amp = parseFloat(document.getElementById('in-amp').value);
+            const freq = parseFloat(document.getElementById('in-hz').value);
+            const ondaDC = document.getElementById('sel-onda').value === 'DC';
+            
+            const R = parseFloat(document.getElementById('in-r').value) * parseFloat(document.getElementById('u-r').value);
+            const L = parseFloat(document.getElementById('in-l').value) * parseFloat(document.getElementById('u-l').value);
+            const C = parseFloat(document.getElementById('in-c').value) * parseFloat(document.getElementById('u-c').value);
+
+            const fT = parseFloat(document.getElementById('out-t').value);
+            const fV = parseFloat(document.getElementById('out-v').value);
+            const fI = parseFloat(document.getElementById('out-i').value);
+
+            // Cálculo Dinámico de Tiempo: Muestra de 3 a 5 ciclos de onda siempre
+            let tMax = ondaDC ? 0.05 : Math.max(0.01, 4 / freq); 
+            // Precisión extrema: dt muy pequeño internamente
+            let dt = tMax / 50000; 
+            let saveInterval = 100; // Guarda 1 de cada 100 puntos para no laguear
+
+            let timeData = [], voltData = [], currData = [];
+            let Vc = 0, iL = 0, V_nodo = 0, i_serie = 0;
+            let step = 0;
+
+            for (let t = 0; t <= tMax; t += dt) {
+                let señal = ondaDC ? amp : amp * Math.sin(2 * Math.PI * freq * t);
+                let V_out = 0, I_out = 0;
+
+                if (topo === 'SERIE') {
+                    if (tipo === 'RC') {
+                        let dVc = (señal - Vc) / (R * C);
+                        Vc += dVc * dt;
+                        V_out = Vc; I_out = C * dVc;
+                    } else if (tipo === 'RL') {
+                        let di = (señal - R * i_serie) / L;
+                        i_serie += di * dt;
+                        V_out = L * di; I_out = i_serie;
+                    } else if (tipo === 'RLC') {
+                        let di = (señal - R * i_serie - Vc) / L;
+                        i_serie += di * dt;
+                        let dVc = i_serie / C;
+                        Vc += dVc * dt;
+                        V_out = Vc; I_out = i_serie;
+                    }
+                } else {
+                    if (tipo === 'RC') {
+                        let dV = (señal - V_nodo/R) / C;
+                        V_nodo += dV * dt;
+                        V_out = V_nodo; I_out = señal;
+                    } else if (tipo === 'RL') {
+                        let diL = V_nodo / L;
+                        iL += diL * dt;
+                        V_nodo = R * (señal - iL); 
+                        V_out = V_nodo; I_out = señal;
+                    } else if (tipo === 'RLC') {
+                        let dV = (señal - V_nodo/R - iL) / C;
+                        V_nodo += dV * dt;
+                        let diL = V_nodo / L;
+                        iL += diL * dt;
+                        V_out = V_nodo; I_out = señal;
+                    }
+                }
+
+                if (step % saveInterval === 0) {
+                    timeData.push((t * fT).toFixed(2));
+                    voltData.push(V_out * fV);
+                    currData.push(I_out * fI);
+                }
+                step++;
+            }
+            renderChart(timeData, voltData, currData);
+        }
+
+        function getTextFromSelect(id) {
+            const s = document.getElementById(id);
+            return s.options[s.selectedIndex].text;
+        }
+
+        function renderChart(labels, volts, currs) {
+            const ctx = document.getElementById('grafica').getContext('2d');
+            if(chartInstance) chartInstance.destroy();
+
+            const nT = getTextFromSelect('out-t');
+            const nV = getTextFromSelect('out-v');
+            const nI = getTextFromSelect('out-i');
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { 
+                            label: `Voltaje (${nV})`, data: volts, 
+                            borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                            fill: true, borderWidth: 3, yAxisID: 'y', 
+                            pointRadius: 0, pointHoverRadius: 6, tension: 0.3 
+                        },
+                        { 
+                            label: `Corriente (${nI})`, data: currs, 
+                            borderColor: '#f43f5e', borderWidth: 2.5, borderDash: [6,4], 
+                            yAxisID: 'y1', pointRadius: 0, pointHoverRadius: 6, tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { 
+                        legend: { labels: { color: '#e2e8f0', font: { size: 14 } } } 
+                    },
+                    scales: {
+                        x: { 
+                            title: { display: true, text: `Tiempo (${nT})`, color: '#94a3b8' },
+                            grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' }
+                        },
+                        y: { 
+                            type: 'linear', position: 'left', 
+                            title: { display: true, text: `Voltaje (${nV})`, color: '#10b981', font: { weight: 'bold'} },
+                            grid: { color: c => c.tick.value === 0 ? 'rgba(255,255,255,0.2)' : '#1e293b', lineWidth: c => c.tick.value === 0 ? 2 : 1 },
+                            ticks: { color: '#10b981' }
+                        },
+                        y1: { 
+                            type: 'linear', position: 'right', 
+                            title: { display: true, text: `Corriente (${nI})`, color: '#f43f5e', font: { weight: 'bold'} }, 
+                            grid: { drawOnChartArea: false }, ticks: { color: '#f43f5e' }
+                        }
+                    }
+                }
+            });
+        }
+
+        window.onload = () => { actualizarUI(); setTimeout(simular, 100); };
+    </script>
+</body>
+</html>
